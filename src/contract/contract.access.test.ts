@@ -545,3 +545,128 @@ describe('the mock server', () => {
 		}
 	})
 })
+
+describe('a route a visitor enters too', () => {
+	const optional = () =>
+		contractOf(
+			route({
+				optionalAuth: true,
+			}),
+		)
+	/** What the real API publishes, changed by one property of the operation. */
+	const realOf = (
+		contract: ReturnType<typeof contractOf>,
+		change: Record<string, unknown> = {},
+	) => {
+		const document = structuredClone(
+			contractDocument(contract, 'console'),
+		) as unknown as {
+			paths: Record<string, Record<string, Operation>>
+		}
+
+		for (const item of Object.values(document.paths)) {
+			Object.assign(item.get as Operation, change)
+		}
+
+		return {
+			console: document,
+		} as never
+	}
+
+	it('publishes the sign-in as optional and keeps the 401 and the 403', () => {
+		const { codes, document, operation } = published(optional())
+
+		expect(operation['x-access']).toBe('optional')
+		expect(operation.security).toEqual([
+			{},
+			{
+				bearer: [],
+			},
+		])
+		expect(codes(401)).toEqual([
+			'access.unauthorized',
+		])
+		expect(codes(403)).toEqual([
+			'access.forbidden',
+		])
+		expect(document.components.securitySchemes).toBeDefined()
+	})
+
+	it('drifts when only one side opens to the visitor', () => {
+		const closed = contractOf(route())
+
+		expect(diffContract(optional(), realOf(optional()))).toEqual([])
+
+		for (const [contract, real] of [
+			[
+				optional(),
+				realOf(closed),
+			],
+			[
+				closed,
+				realOf(optional()),
+			],
+		] as const) {
+			expect(diffContract(contract, real)).toEqual([
+				expect.objectContaining({
+					problem: 'access',
+				}),
+			])
+		}
+	})
+
+	it('drifts when the real route holds no permission', () => {
+		expect(
+			diffContract(
+				optional(),
+				realOf(
+					contractOf(
+						route({
+							access: 'session',
+							optionalAuth: true,
+						}),
+					),
+				),
+			),
+		).toEqual([
+			expect.objectContaining({
+				problem: 'access',
+			}),
+		])
+	})
+
+	it('is refused on a public route, which has no sign-in to make optional', () => {
+		expect(() =>
+			contractOf(
+				route({
+					audience: 'auth',
+					optionalAuth: true,
+				}),
+			),
+		).toThrow('`optionalAuth` on a public route')
+	})
+})
+
+describe('the extension of the document', () => {
+	it('has the last word on each audience', () => {
+		const contract = contractOf(route(), {
+			document: (document, audience) =>
+				audience === 'console'
+					? {
+							...document,
+							'x-topics': [
+								'order.created',
+							],
+						}
+					: document,
+		})
+
+		expect(contractDocument(contract, 'console')).toMatchObject({
+			paths: contractDocument(contractOf(route()), 'console').paths,
+			'x-topics': [
+				'order.created',
+			],
+		})
+		expect(contractDocument(contract, 'auth')).not.toHaveProperty('x-topics')
+	})
+})

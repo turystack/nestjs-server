@@ -14,6 +14,12 @@ export {
 	contractDocument,
 	operationKeyOf,
 } from '@/contract/contract.document.js'
+export type {
+	ActionImpactNotices,
+	ActionImpactOptions,
+	ClosedActionImpact,
+} from '@/contract/contract.impact.js'
+export { defineActionImpact } from '@/contract/contract.impact.js'
 export { CONTRACT_KINDS, exampleOf } from '@/contract/contract.mocks.js'
 export {
 	scenarioTags,
@@ -27,6 +33,8 @@ export type {
 	ContractDesign,
 	ContractDesignOperation,
 	ContractDesignPage,
+	ContractDocument,
+	ContractDocumentExtension,
 	ContractDrift,
 	ContractFailure,
 	ContractImpact,

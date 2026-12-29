@@ -199,10 +199,11 @@ export const contract = defineContract({
 | of a signed-in audience (the default) | `@ACL` | `401 access.unauthorized` · `403 access.forbidden`, and `access.required_action` where `requiredActions` applies · `security` |
 | `access: 'session'` | `@Public()` beside `@Auth()` | `401 access.unauthorized` · `security` |
 | `access: 'public'`, or of a `public: true` audience | `@Public()` alone | none of them |
+| `optionalAuth: true`, beside any of the first two | `@OptionalAuth()` | the same refusals · `security: [{}, { bearer: [] }]` · `x-access: optional` |
 
 - A route writes `access` only when it differs from its audience — a sign-out, a session with no permission.
 - The codes a route declares in `exceptions` are added to the guard's, each once.
-- A public route has no 401: no guard runs, so an invalid token is never read. There is no guard for an optional session.
+- A public route has no 401: no guard runs, so an invalid token is never read. A route under `@OptionalAuth()` has one, declared below.
 - The Design serves both as the scenarios `unauthorized` and `denied`. They ask for no E2E test per route: `scenarioTags` leaves out what only `access` adds.
 - `Server.create` publishes the same from the decorators the guards run by, plus `x-access` and `x-required-actions`, and `diffContract` compares the two: a route guarded one way and declared another, or held by a pending step on one side only, is the drift `access`. An audience `requiredActions` does not name is not judged on the step. `gate:route-access` reports it before the API runs.
 - Routes a library mounts (`storageRoutes`, `notificationRoutes`) follow the same rule, with nothing to write.
@@ -210,6 +211,43 @@ export const contract = defineContract({
 - The contract cannot see `@ACL(key, { requireOrganization, organizationWide })`, nor a body naming a `workspace_id` out of the session's: when `AccessModule` answers those with a project's own error, the route lists it in `exceptions`. The API's document adds the first two by itself; `diffContract` does not compare them.
 
 Without `access` nothing is derived, and `diffContract` reports `access` on every guarded route.
+
+### The published document: `document`
+
+`defineContract({ document })` has the last word on each audience's document, for
+what the routes cannot say. `contractDocument`, the contract server and
+`diffContract` all read what it returns:
+
+```ts
+defineContract({
+  document: (document, audience) =>
+    audience === 'console' ? { ...document, 'x-topics': TOPICS } : document,
+  routes,
+  title: 'Acme',
+})
+```
+
+### The impact of an action, with closed lists
+
+`ActionImpactSchema` of `@turystack/fields` leaves `kind` and `notice` as open
+strings. `defineActionImpact` closes both: `kind` is one of `kinds`, and every
+notice carries a `notice_code`, null together with it.
+
+```ts
+export const actionImpact = defineActionImpact({
+  kinds: ['invoice', 'membership'],
+  notices: {
+    getOrderImpact: { cancel: { notice: 'order.cancel_without_refund' } },
+  },
+})
+
+defineContract({ routes: routes.map(actionImpact.route), title: 'Acme' })
+```
+
+`notices` goes `operationId` → `?action=` → scenario → code
+(`<audience>.<operationId>` answers first). `actionImpact.route` puts the schema
+and the codes on every `GET <target>/impact`; `actionImpact.answer` is the
+response of its controller, which refuses a notice with no code.
 
 ### Refusals that carry more than `Exception`
 

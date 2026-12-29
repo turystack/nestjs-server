@@ -2,6 +2,7 @@ import { audiencesOf, contractDocument } from '@/contract/contract.document.js'
 import type { Contract, ContractDrift } from '@/contract/contract.types.js'
 import {
 	ACCESS_EXTENSION,
+	OPTIONAL_ACCESS,
 	REQUIRED_ACTION_CODE,
 	REQUIRED_ACTIONS_EXTENSION,
 } from '@/openapi/openapi.errors.js'
@@ -156,6 +157,19 @@ function pathKey(path: string, audience: string): string {
 	const isUnderPrefix = path.startsWith(`${prefix}/`)
 
 	return isUnderPrefix ? path.slice(prefix.length) : path
+}
+
+/**
+ * Whether an optional route holds a permission: `x-access` says only that a
+ * visitor enters it, so the guards' 403 tells `@ACL` from `@Auth()`.
+ */
+function holdsPermission(access: string, operation: Operation): boolean {
+	return (
+		access === OPTIONAL_ACCESS &&
+		JSON.stringify(operation.responses?.['403'] ?? null).includes(
+			'"access.forbidden"',
+		)
+	)
 }
 
 function operations(document: Json, audience: string): Map<string, Operation> {
@@ -376,6 +390,8 @@ export function diffContract(
 
 			if (
 				expectedAccess !== actualAccess ||
+				holdsPermission(expectedAccess, wanted) !==
+					holdsPermission(actualAccess, found) ||
 				differsOnPendingStep(contract, audience, wanted, found)
 			) {
 				report(key, 'access')

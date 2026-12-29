@@ -13,9 +13,10 @@
  */
 export type RouteAccess = 'permission' | 'public' | 'session'
 
-/** `@turystack/nestjs-access`'s metadata keys (`ACL_KEY`, `PUBLIC_KEY`, `ALLOW_REQUIRED_ACTIONS_KEY`). */
+/** `@turystack/nestjs-access`'s metadata keys (`ACL_KEY`, `PUBLIC_KEY`, `OPTIONAL_AUTH_KEY`, `ALLOW_REQUIRED_ACTIONS_KEY`). */
 const ACL_KEY = 'access:acl'
 const PUBLIC_KEY = 'access:public'
+const OPTIONAL_AUTH_KEY = 'access:optional-auth'
 const ALLOW_REQUIRED_ACTIONS_KEY = 'access:allow-required-actions'
 /** Nest's `@UseGuards` metadata key. */
 const GUARDS_KEY = '__guards__'
@@ -46,6 +47,14 @@ export function isDeclaredPublic(handler: unknown, owner: unknown): boolean {
 	return (
 		metadata(PUBLIC_KEY, handler) === true ||
 		metadata(PUBLIC_KEY, owner) === true
+	)
+}
+
+/** Whether `@OptionalAuth()` is on the handler or on its class: a visitor passes its guard. */
+export function isOptionalAuth(handler: unknown, owner: unknown): boolean {
+	return (
+		metadata(OPTIONAL_AUTH_KEY, handler) === true ||
+		metadata(OPTIONAL_AUTH_KEY, owner) === true
 	)
 }
 

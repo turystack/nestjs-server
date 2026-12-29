@@ -6,6 +6,7 @@ import {
 	accessOfHandler,
 	aclOf,
 	allowedRequiredActionsOf,
+	isOptionalAuth,
 	mayAnswerRequiredAction,
 	type RouteAccess,
 } from '@/route.access.js'
@@ -16,6 +17,8 @@ import {
 	BEARER_SECURITY,
 	ERROR_DESCRIPTIONS,
 	EXCEPTION_SCHEMA_REF,
+	OPTIONAL_ACCESS,
+	OPTIONAL_BEARER_SECURITY,
 	REQUIRED_ACTION_CODE,
 	REQUIRED_ACTIONS_EXTENSION,
 } from '@/openapi/openapi.errors.js'
@@ -51,6 +54,8 @@ type Operation = {
 
 type Served = {
 	access: RouteAccess
+	/** Whether a visitor enters too. */
+	isOptional?: boolean
 	/** The pending step may refuse it: by any kind, or by any but these. */
 	pendingStep?: 'any' | string[]
 	refusals: Refusal[]
@@ -186,6 +191,7 @@ function refusalsOf(
 
 	return {
 		access,
+		isOptional: isOptionalAuth(handler, owner),
 		...(isHeld
 			? {
 					pendingStep: freed.length > 0 ? freed : 'any',
@@ -451,7 +457,9 @@ function withRefusal(
  * decorators they run by: `security` and the 401 on a route that requires a
  * session, the 403 on one that requires a permission — the project's own code
  * for a missing organization, or for a workspace its body names, included —, and the pending-step 403 where the
- * access guard may answer it. A public route gets none. What a route declares
+ * access guard may answer it. A route under `@OptionalAuth()` keeps them, for a
+ * credential that is sent is always checked, and its `security` admits none. A
+ * public route gets none. What a route declares
  * for itself under those statuses stays beside them. `x-access` and
  * `x-required-actions` state the access, for `diffContract` to compare.
  *
@@ -487,7 +495,9 @@ export function withRouteAccess(
 				continue
 			}
 
-			operation[ACCESS_EXTENSION] = route.access
+			operation[ACCESS_EXTENSION] = route.isOptional
+				? OPTIONAL_ACCESS
+				: route.access
 
 			if (route.access === 'public') {
 				continue
@@ -497,7 +507,9 @@ export function withRouteAccess(
 				operation[REQUIRED_ACTIONS_EXTENSION] = route.pendingStep
 			}
 
-			operation.security = BEARER_SECURITY
+			operation.security = route.isOptional
+				? OPTIONAL_BEARER_SECURITY
+				: BEARER_SECURITY
 			operation.responses = [
 				...route.refusals,
 				...(namesWorkspace(document, operation) ? route.workspaceRefusals : []),

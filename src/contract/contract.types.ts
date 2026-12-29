@@ -128,6 +128,12 @@ export type ContractRouteInput<
 	 */
 	access?: RouteAccess
 	/**
+	 * `true` on a route a visitor enters too, mirroring `@OptionalAuth()`: the
+	 * document's `security` admits no credential and `x-access` is `optional`.
+	 * The refusals stay, for a credential that is sent is always checked.
+	 */
+	optionalAuth?: true
+	/**
 	 * Runs while a step is pending (`@AllowRequiredActions` on the handler):
 	 * `true`, or the kinds it serves. See {@link ContractAllowRequiredActions}.
 	 */
@@ -258,6 +264,8 @@ export type ContractRoute = {
 	/** Every scenario it answers, written and derived, `default` included. */
 	mocks: Record<string, ContractMock<unknown, never>>
 	operationId: string
+	/** Whether a visitor enters too (`@OptionalAuth()`). */
+	optionalAuth?: true
 	pathParameters?: z.ZodObject<z.ZodRawShape>
 	path: string
 	query?: z.ZodType
@@ -270,6 +278,27 @@ export type ContractRoute = {
 	version: number
 }
 
+/** An audience's OpenAPI document, as `contractDocument` writes it. */
+export type ContractDocument = {
+	components: {
+		schemas: Record<string, unknown>
+		securitySchemes?: Record<string, unknown>
+	}
+	info: {
+		title: string
+		version: string
+	}
+	openapi: string
+	paths: Record<string, Record<string, Record<string, unknown>>>
+	[extension: `x-${string}`]: unknown
+}
+
+/** Completes an audience's document ({@link Contract.document}). */
+export type ContractDocumentExtension = (
+	document: ContractDocument,
+	audience: string,
+) => ContractDocument
+
 /** A repository's whole contract. */
 export type Contract = {
 	/** Who may call each audience ({@link ContractAudienceAccess}). */
@@ -280,6 +309,14 @@ export type Contract = {
 	 * its document. An audience with routes needs no entry.
 	 */
 	audiences?: readonly string[]
+	/**
+	 * The last word on each audience's document: what `contractDocument` wrote
+	 * comes in, what is published goes out. For what the routes cannot say — an
+	 * extension (`x-…`), the models of a realtime channel. Whoever reads the
+	 * document reads this one; an operation it changes is still compared with
+	 * the real API's.
+	 */
+	document?: ContractDocumentExtension
 	/**
 	 * The app's content locales, as `Server.create` takes them. With them
 	 * every operation's document states the optional `x-locale` header (its

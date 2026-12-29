@@ -325,9 +325,12 @@ function closeOf(code: string, open: number): number {
 /**
  * A test that never runs reproduces nothing, whatever its title says. A
  * `skipIf`/`runIf` runs only on a condition, and a condition is not a proof:
- * its tests never count, whatever the condition reads.
+ * its tests never count, whatever the condition reads — but for one,
+ * {@link isOutsideProduction}.
  */
 const NOT_RUN = /\.\s*(?:fails|skip|skipIf|runIf|todo)\b/
+const RUN_IF = /^\s*\.\s*runIf$/
+const OUTSIDE_PRODUCTION = /^\(\s*outsideProduction\s*\(\s*\)\s*\)$/
 /** With an `.only` anywhere in a file, its other tests do not run. */
 const ONLY =
 	/(?<![\w$.])(?:(?:describe|suite|it|test|smoke)(?:\s*\.\s*\w+)*\s*\.\s*only\b|f(?:describe|it)\s*\()/
@@ -369,6 +372,25 @@ function bodyOf(
 	}
 }
 
+/**
+ * `smoke.runIf(outsideProduction())('…')`, and that condition alone: a critical
+ * case that writes, kept out of the smoke run against production. It runs in
+ * every pull request, which is where a scenario is proved.
+ */
+function isOutsideProduction(
+	code: string,
+	match: RegExpExecArray,
+	open: number,
+): boolean {
+	const condition = code.slice(open, closeOf(code, open) + 1)
+
+	return (
+		match[1] === 'smoke' &&
+		RUN_IF.test(match[2] ?? '') &&
+		OUTSIDE_PRODUCTION.test(condition)
+	)
+}
+
 /** The ranges of every suite that is skipped: nothing inside it runs. */
 function skippedSuites(code: string): [
 	number,
@@ -389,7 +411,7 @@ function skippedSuites(code: string): [
 /**
  * The titles of the tests of one source that run. A file with an `.only`
  * gives none. A test called in a chain (`it.each([…])('…')`,
- * `it.skipIf(c)('…')`) is not read, and neither is a title that is not a
+ * `it.skipIf(c)('…')`) is not read, but for {@link isOutsideProduction}, and neither is a title that is not a
  * literal; a template's `${…}` is left out of its title, so only what the
  * title always says is read.
  */
@@ -410,15 +432,17 @@ function titlesThatRun(source: string): string[] {
 		const at = match.index ?? 0
 		const open = at + match[0].length - 1
 		const [body] = bodyOf(code, open)
-		const lead = /^\s*/.exec(code.slice(open + 1))?.[0].length ?? 0
-		const title = literals.get(open + 1 + lead)
+		const isCriticalWrite = isOutsideProduction(code, match, open)
+		const call = isCriticalWrite ? body : open
+		const lead = /^\s*/.exec(code.slice(call + 1))?.[0].length ?? 0
+		const title = literals.get(call + 1 + lead)
 		const isExcluded = (match[1] ?? '').startsWith('x')
-		const isNotRun = NOT_RUN.test(match[2] ?? '')
+		const isNotRun = !isCriticalWrite && NOT_RUN.test(match[2] ?? '')
 		const isInSkippedSuite = skipped.some(
 			([start, close]) => at > start && (close === -1 || at < close),
 		)
 		const runs =
-			body === open &&
+			body === call &&
 			title !== undefined &&
 			title.kind !== 'regex' &&
 			!isExcluded &&
@@ -453,7 +477,9 @@ const AFTER_TAG = '(?![\\w:.-])'
  * skipped `describe` — the convention `@denial-visible` follows. A title built
  * by `it.each` is not read: write the tag on a test of its own. A test or a
  * suite under `skipIf`/`runIf` never counts, whatever its condition: a test
- * that runs only on a condition proved nothing on the run that skipped it. A
+ * that runs only on a condition proved nothing on the run that skipped it. The
+ * one exception is `smoke.runIf(outsideProduction())('…')`, written exactly so:
+ * a critical case that writes, which every pull request still runs. A
  * file with an `.only` (or an `fit`/`fdescribe`) counts for nothing, since
  * its other tests do not run. `it(` is read only where it is code, never
  * inside a string, a template or a regular expression; a tag is a whole word

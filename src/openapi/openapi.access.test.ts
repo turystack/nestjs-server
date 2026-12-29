@@ -39,6 +39,7 @@ const Acl = SetMetadata('access:acl', {
 	permission: 'console:role.read',
 })
 const Public = SetMetadata('access:public', true)
+const OptionalAuth = SetMetadata('access:optional-auth', true)
 const Allow = (...kinds: string[]) =>
 	SetMetadata('access:allow-required-actions', {
 		kinds,
@@ -73,6 +74,11 @@ class RoleController extends Base {
 	@Get('open')
 	@Public
 	open() {}
+
+	@Get('visited')
+	@Acl
+	@OptionalAuth
+	visited() {}
 
 	@Get('freed')
 	@Acl
@@ -399,6 +405,26 @@ describe('withRouteAccess', () => {
 		expect(access).toBe('session')
 		expect(codes(401)).toHaveLength(1)
 		expect(codes(403)).toEqual([])
+	})
+
+	it('publishes the sign-in as optional where a visitor enters, and keeps the refusals of a credential that is sent', async () => {
+		const { access, codes, operation } = await publish(
+			'/api/v1/console/roles/visited',
+		)
+
+		expect(access).toBe('optional')
+		expect(operation.security).toEqual([
+			{},
+			{
+				bearer: [],
+			},
+		])
+		expect(codes(401)).toEqual([
+			'access.unauthorized',
+		])
+		expect(codes(403)).toEqual([
+			'access.forbidden',
+		])
 	})
 
 	it('publishes nothing but the access of a public route', async () => {

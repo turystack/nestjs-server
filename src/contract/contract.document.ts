@@ -3,6 +3,7 @@ import type { z } from 'zod'
 import { exceptionInstanceOf } from '@/contract/contract.mocks.js'
 import type {
 	Contract,
+	ContractDocument,
 	ContractRequiredActions,
 	ContractRoute,
 } from '@/contract/contract.types.js'
@@ -16,6 +17,8 @@ import {
 	EXCEPTION_SCHEMA,
 	EXCEPTION_SCHEMA_NAME,
 	EXCEPTION_SCHEMA_REF,
+	OPTIONAL_ACCESS,
+	OPTIONAL_BEARER_SECURITY,
 	REQUIRED_ACTION_CODE,
 	REQUIRED_ACTION_EXCEPTION_SCHEMA_NAME,
 	REQUIRED_ACTIONS_EXTENSION,
@@ -442,7 +445,9 @@ function operationOf(
 		},
 		...(route.access && route.access !== 'public'
 			? {
-					security: BEARER_SECURITY,
+					security: route.optionalAuth
+						? OPTIONAL_BEARER_SECURITY
+						: BEARER_SECURITY,
 				}
 			: {}),
 		summary: route.summary,
@@ -451,7 +456,9 @@ function operationOf(
 		],
 		...(route.access
 			? {
-					[ACCESS_EXTENSION]: route.access,
+					[ACCESS_EXTENSION]: route.optionalAuth
+						? OPTIONAL_ACCESS
+						: route.access,
 				}
 			: {}),
 		...(isHeldByPendingStep(route, requiredActions)
@@ -495,9 +502,13 @@ function operationOf(
  * codes the route declares (`exceptions`), and a list paged by cursor says so
  * in `x-pagination`. Neither is compared either. A contract with `locales`
  * states the optional `x-locale` header and `request.locale_unsupported` on
- * every operation, as `Server.create` does with the same locales.
+ * every operation, as `Server.create` does with the same locales. A contract
+ * with `document` has the last word on what comes out.
  */
-export function contractDocument(contract: Contract, audience: string) {
+export function contractDocument(
+	contract: Contract,
+	audience: string,
+): ContractDocument {
 	const paths: Record<string, Record<string, JsonObject>> = {}
 	const components: SchemaComponents = new Map([
 		[
@@ -535,7 +546,7 @@ export function contractDocument(contract: Contract, audience: string) {
 			route.audience === audience && (route.access ?? 'public') !== 'public',
 	)
 
-	return {
+	const document: ContractDocument = {
 		components: {
 			schemas: Object.fromEntries(
 				[
@@ -557,6 +568,8 @@ export function contractDocument(contract: Contract, audience: string) {
 		openapi: OPENAPI_VERSION,
 		paths,
 	}
+
+	return contract.document?.(document, audience) ?? document
 }
 
 /**

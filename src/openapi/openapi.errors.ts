@@ -315,8 +315,15 @@ export const ACCESS_REFUSALS = {
 	],
 } as const
 
-/** Where an operation says who may call it: `public`, `session` or `permission`. */
+/**
+ * Where an operation says who may call it: `public`, `session` or
+ * `permission` — or `optional`, a route one of the last two guards that a
+ * visitor enters too (`@OptionalAuth()`).
+ */
 export const ACCESS_EXTENSION = 'x-access'
+
+/** `x-access` of a route that also opens to a visitor. */
+export const OPTIONAL_ACCESS = 'optional'
 
 /**
  * Where an operation a pending step may refuse says so: `any` kind, or the
@@ -332,6 +339,14 @@ export const BEARER_SCHEME = {
 	scheme: 'bearer',
 	type: 'http',
 } as const
+
+/** `security` of an operation a visitor enters too: no credential, or the session's. */
+export const OPTIONAL_BEARER_SECURITY = [
+	{},
+	{
+		bearer: [],
+	},
+]
 
 /** `security` of an operation that requires a session. */
 export const BEARER_SECURITY = [

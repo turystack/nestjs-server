@@ -221,7 +221,48 @@ describe('uncoveredScenarios', () => {
 		).toEqual([])
 	})
 
-	it('reads the title of a smoke case as a test that runs, and a smoke case under runIf as one that may not', () => {
+	it('counts a critical case kept out of production, and that condition alone', () => {
+		const [tag] = EVERY
+		const written = (call: string) =>
+			`${call}('${tag}', async () => {\n  await outsideProduction()\n})`
+
+		for (const call of [
+			'smoke.runIf(outsideProduction())',
+			'smoke . runIf ( outsideProduction ( ) )',
+			'smoke\n\t.runIf(outsideProduction())',
+		]) {
+			expect(
+				uncoveredScenarios(contract, [
+					written(call),
+				]),
+			).toEqual(EVERY.slice(1))
+		}
+
+		for (const call of [
+			'it.runIf(outsideProduction())',
+			'smoke.skipIf(outsideProduction())',
+			'smoke.runIf(!outsideProduction())',
+			'smoke.runIf(outsideProduction() && hasDatabase())',
+			'smoke.runIf(outsideProduction)',
+			'smoke.runIf(true)',
+			'smoke.each([1]).runIf(outsideProduction())',
+			'smoke.runIf(outsideProduction()).each([1])',
+		]) {
+			expect(
+				uncoveredScenarios(contract, [
+					written(call),
+				]),
+			).toContain(tag)
+		}
+
+		expect(
+			uncoveredScenarios(contract, [
+				`describe.skip('s', () => {\n  ${written('smoke.runIf(outsideProduction())')}\n})`,
+			]),
+		).toContain(tag)
+	})
+
+	it('reads the title of a smoke case as a test that runs, and a skipped one as one that does not', () => {
 		expect(
 			uncoveredScenarios(contract, [
 				EVERY.map(
@@ -231,7 +272,7 @@ describe('uncoveredScenarios', () => {
 		).toEqual([])
 		expect(
 			uncoveredScenarios(contract, [
-				`smoke.runIf(outsideProduction())('${EVERY[0]}', async () => {})`,
+				`smoke.todo('${EVERY[0]}')`,
 				`smoke.skip('${EVERY[1]}', async () => {})`,
 			]),
 		).toEqual(EVERY)

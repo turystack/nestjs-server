@@ -25,6 +25,7 @@ import { deriveMocks } from '@/contract/contract.mocks.js'
 import type {
 	Contract,
 	ContractAudienceAccess,
+	ContractDocumentExtension,
 	ContractFailure,
 	ContractRequiredActions,
 	ContractRoute,
@@ -595,6 +596,13 @@ function withAudienceAccess(
 	}
 
 	const access = route.access ?? audienceAccess
+
+	if (access === 'public' && route.optionalAuth) {
+		throw new Error(
+			`${where}: \`optionalAuth\` on a public route — no guard runs there, so there is no sign-in to make optional (@OptionalAuth() goes with @ACL or @Auth())`,
+		)
+	}
+
 	const mocks = {
 		...route.mocks,
 	}
@@ -646,6 +654,7 @@ function withAudienceAccess(
 export function defineContract(contract: {
 	access?: ContractAudienceAccess
 	audiences?: readonly string[]
+	document?: ContractDocumentExtension
 	locales?: readonly string[]
 	requiredActions?: ContractRequiredActions
 	routes: readonly ContractRoute[]
@@ -707,6 +716,11 @@ export function defineContract(contract: {
 		...(contract.audiences
 			? {
 					audiences: contract.audiences,
+				}
+			: {}),
+		...(contract.document
+			? {
+					document: contract.document,
 				}
 			: {}),
 		...(contract.locales
