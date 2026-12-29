@@ -1,7 +1,7 @@
 import 'reflect-metadata'
 
 import type { INestApplication } from '@nestjs/common'
-import { Body, Module, Param, Query } from '@nestjs/common'
+import { Body, Module, Param, Query, SetMetadata } from '@nestjs/common'
 import { compileErrors, validate } from '@readme/openapi-parser'
 import { afterEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
@@ -652,6 +652,165 @@ describe('diffContract, named schemas through the real decorators', () => {
 				audience: 'console',
 				operation: 'POST /pets',
 				problem: 'response',
+			},
+		])
+	})
+})
+
+/**
+ * The served document keeps each response once, in `components.responses`, and
+ * the contract's holds it in the operation: the code of the 403 is read on
+ * both sides after the reference.
+ */
+describe('diffContract, a route a visitor enters too, through the real decorators', () => {
+	let app: INestApplication | undefined
+
+	afterEach(async () => {
+		await app?.close()
+		app = undefined
+	})
+
+	class AuthGuard {
+		canActivate() {
+			return true
+		}
+	}
+
+	const spot = z.object({
+		name: z.string(),
+	})
+	const optional = defineContract({
+		access: {
+			console: {
+				permissions: 'console',
+			},
+		},
+		routes: [
+			defineRoute({
+				audience: 'console',
+				method: 'GET',
+				mocks: {
+					default: {
+						name: 'Praia',
+					},
+				},
+				operationId: 'getSpot',
+				optionalAuth: true,
+				path: 'spot',
+				response: spot,
+				summary: 'Read',
+				tag: 'Spot',
+			}),
+		],
+		title: 'Boot',
+	})
+
+	async function serve(permission: MethodDecorator) {
+		@Controller({
+			prefix: 'console',
+			tag: 'Spot',
+		})
+		class SpotController {
+			@SetMetadata('access:optional-auth', true)
+			@SetMetadata('__guards__', [
+				AuthGuard,
+			])
+			@permission
+			@Route({
+				description: 'Read',
+				method: 'GET',
+				path: 'spot',
+				responses: {
+					200: spot,
+				},
+				summary: 'Read',
+			})
+			read() {
+				return {
+					name: 'Praia',
+				}
+			}
+		}
+
+		@Module({
+			controllers: [
+				SpotController,
+			],
+			// What `AccessModule` registers: without it no guard publishes a refusal.
+			providers: [
+				{
+					provide: Symbol('ACCESS_OPTIONS'),
+					useValue: {},
+				},
+			],
+		})
+		class SpotModule {}
+
+		app = await Server.create(SpotModule, {
+			description: 'd',
+			port: 0,
+			projects: [
+				{
+					name: 'console',
+					prefix: 'console',
+					title: 'Console',
+				},
+			],
+			title: 'Boot',
+		})
+
+		const url = await app.getUrl()
+
+		return (await (
+			await fetch(`${url.replace('[::1]', 'localhost')}/api/v1/console/openapi`)
+		).json()) as {
+			paths: Record<
+				string,
+				Record<
+					string,
+					{
+						responses: Record<string, unknown>
+					}
+				>
+			>
+		}
+	}
+
+	it('finds nothing when the served route holds the permission, its 403 a reference', async () => {
+		const real = await serve(
+			SetMetadata('access:acl', {
+				permissions: [
+					'console:spot.read',
+				],
+			}),
+		)
+
+		expect(
+			Object.values(real.paths).map(({ get }) => get?.responses['403']),
+		).toEqual([
+			{
+				$ref: expect.stringMatching(/^#\/components\/responses\//u),
+			},
+		])
+		expect(
+			diffContract(optional, {
+				console: real,
+			}),
+		).toEqual([])
+	})
+
+	it('reports the access when the served route holds none', async () => {
+		const real = await serve(() => undefined)
+
+		expect(
+			diffContract(optional, {
+				console: real,
+			}),
+		).toEqual([
+			{
+				audience: 'console',
+				operation: 'GET /spot',
+				problem: 'access',
 			},
 		])
 	})

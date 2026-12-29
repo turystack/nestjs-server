@@ -163,12 +163,16 @@ function pathKey(path: string, audience: string): string {
  * Whether an optional route holds a permission: `x-access` says only that a
  * visitor enters it, so the guards' 403 tells `@ACL` from `@Auth()`.
  */
-function holdsPermission(access: string, operation: Operation): boolean {
+function holdsPermission(
+	document: Json,
+	access: string,
+	operation: Operation,
+): boolean {
 	return (
 		access === OPTIONAL_ACCESS &&
-		JSON.stringify(operation.responses?.['403'] ?? null).includes(
-			'"access.forbidden"',
-		)
+		JSON.stringify(
+			resolve(document, operation.responses?.['403'] ?? null),
+		).includes('"access.forbidden"')
 	)
 }
 
@@ -390,8 +394,8 @@ export function diffContract(
 
 			if (
 				expectedAccess !== actualAccess ||
-				holdsPermission(expectedAccess, wanted) !==
-					holdsPermission(actualAccess, found) ||
+				holdsPermission(expectedDocument, expectedAccess, wanted) !==
+					holdsPermission(actualDocument, actualAccess, found) ||
 				differsOnPendingStep(contract, audience, wanted, found)
 			) {
 				report(key, 'access')
